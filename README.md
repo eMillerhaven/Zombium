@@ -40,3 +40,7 @@ An offline-first ASCII survival map & MUD-style text adventure built with plain 
 - [ ] Expanded crafting, dialogue trees, and randomized loot tables
 - [ ] Deeper sound effects & ambient audio (user-gesture gated)
 - [ ] Optional Electron Windows `.exe` wrapper for final release
+
+## Attribution
+
+Map data © OpenStreetMap contributors (ODbL).

@@ -735,6 +735,309 @@ const ZOMBIUM_DATA = (function () {
     });
   });
 
+  // =========================================================================
+  // MapSCII-inspired Vector Town Dataset (strict top-down, world coords)
+  // World spans roughly [-520..520, -340..340], town center around (0, 0).
+  // =========================================================================
+  const mapsciiWorld = (function () {
+    // Helper to create an axis-aligned rectangular footprint polygon
+    function rectPoly(x, y, w, h) {
+      return [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h]
+      ];
+    }
+
+    // L-shaped house/building footprint
+    function lPoly(x, y, w, h, cutW, cutH) {
+      return [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h - cutH],
+        [x + w - cutW, y + h - cutH],
+        [x + w - cutW, y + h],
+        [x, y + h]
+      ];
+    }
+
+    // Water bodies (polygons filled at all LODs; coastline outlined)
+    const waterBodies = [
+      {
+        name: "Ashford Sound",
+        poly: [
+          [-560, 220], [-420, 208], [-310, 195], [-210, 212], [-125, 192],
+          [-55, 178], [15, 188], [85, 172], [155, 160], [220, 138],
+          [290, 122], [360, 92], [430, 58], [495, 15], [560, -25],
+          [560, 380], [-560, 380]
+        ]
+      },
+      {
+        name: "Mirror Lake",
+        poly: [
+          [-345, -185], [-295, -215], [-230, -205], [-195, -172],
+          [-205, -128], [-252, -108], [-318, -118], [-355, -150]
+        ]
+      }
+    ];
+
+    // Winding river & tributary (polylines with world-space width)
+    const rivers = [
+      {
+        name: "Ashford River",
+        width: 14,
+        minTier: 0,
+        pts: [
+          [-165, -340], [-145, -265], [-115, -205], [-88, -145],
+          [-72, -88], [-64, -30], [-68, 28], [-58, 84],
+          [-44, 138], [-32, 188]
+        ]
+      },
+      {
+        name: "Mill Creek",
+        width: 6,
+        minTier: 1,
+        pts: [
+          [-225, -135], [-175, -115], [-128, -96], [-72, -88]
+        ]
+      }
+    ];
+
+    // County / region outer border (shown at all LODs, prominent at Far zoom)
+    const borders = [
+      {
+        name: "Ashford County",
+        pts: [
+          [-470, -290], [-120, -305], [220, -295], [445, -255],
+          [480, -80], [455, 25], [340, 108], [185, 158],
+          [10, 186], [-210, 206], [-440, 202], [-485, 40], [-470, -290]
+        ]
+      }
+    ];
+
+    // Forest, marsh & park patches (Mid + Close)
+    const zones = [
+      {
+        kind: "forest",
+        name: "Pinewood Ridge",
+        minTier: 0,
+        poly: [
+          [-440, -265], [-230, -275], [-185, -230], [-220, -210],
+          [-305, -225], [-365, -190], [-375, -115], [-435, -105]
+        ]
+      },
+      {
+        kind: "forest",
+        name: "Oak Hill Woods",
+        minTier: 1,
+        poly: [
+          [205, -225], [375, -215], [415, -125], [375, -45],
+          [275, -38], [215, -95], [190, -165]
+        ]
+      },
+      {
+        kind: "forest",
+        name: "Cedar Marsh",
+        minTier: 1,
+        poly: [
+          [-410, 65], [-265, 55], [-215, 118], [-255, 178],
+          [-385, 175], [-425, 125]
+        ]
+      },
+      {
+        kind: "park",
+        name: "Ashford Commons",
+        minTier: 1,
+        poly: rectPoly(18, -32, 54, 42)
+      }
+    ];
+
+    // Roads: tier 1 = highways/major, tier 2 = secondary/local streets
+    const roads = [
+      // Highways (visible at Mid + Close)
+      {
+        kind: "highway",
+        name: "Route 9",
+        minTier: 1,
+        pts: [
+          [8, -335], [10, -220], [10, -90], [10, 0],
+          [10, 95], [8, 182]
+        ]
+      },
+      {
+        kind: "highway",
+        name: "Riverfront Blvd",
+        minTier: 1,
+        pts: [
+          [-460, 12], [-290, 16], [-155, 18], [-66, 18],
+          [10, 18], [115, 18], [235, 12], [375, -18], [465, -52]
+        ]
+      },
+      {
+        kind: "highway",
+        name: "Harbor Pkwy",
+        minTier: 1,
+        pts: [
+          [10, 96], [95, 96], [175, 84], [250, 56], [335, 12], [375, -18]
+        ]
+      },
+      // Major town streets (Mid + Close)
+      {
+        kind: "major",
+        name: "Main St",
+        minTier: 1,
+        pts: [[-28, -96], [170, -96]]
+      },
+      {
+        kind: "major",
+        name: "Oak Ave",
+        minTier: 1,
+        pts: [[92, -140], [92, 118]]
+      },
+      {
+        kind: "major",
+        name: "Mill Rd",
+        minTier: 1,
+        pts: [[-215, -48], [-115, -48], [-115, 115]]
+      },
+      {
+        kind: "major",
+        name: "Clinic Way",
+        minTier: 1,
+        pts: [[148, -135], [148, 86]]
+      },
+      // Local residential streets (Close only)
+      { kind: "street", name: "1st St", minTier: 2, pts: [[10, -64], [148, -64]] },
+      { kind: "street", name: "2nd St", minTier: 2, pts: [[10, -36], [148, -36]] },
+      { kind: "street", name: "3rd St", minTier: 2, pts: [[10, 56], [148, 56]] },
+      { kind: "street", name: "Elm Ln", minTier: 2, pts: [[52, -130], [52, -36]] },
+      { kind: "street", name: "Birch Ct", minTier: 2, pts: [[52, 18], [52, 96]] },
+      { kind: "street", name: "Cedar Rd", minTier: 2, pts: [[-195, -16], [-115, -16]] },
+      { kind: "street", name: "Westside Ave", minTier: 2, pts: [[-165, -80], [-165, 82]] },
+      { kind: "street", name: "Dockside Ln", minTier: 2, pts: [[92, 96], [92, 148], [168, 134]] }
+    ];
+
+    // Building & House Outlines (strictly top-down footprints, Close zoom only)
+    const buildings = [
+      // Civic & Downtown landmarks
+      { name: "Town Hall", kind: "civic", poly: rectPoly(18, -88, 26, 18) },
+      { name: "Old Library", kind: "civic", poly: rectPoly(60, -88, 24, 16) },
+      { name: "Ashford Clinic", kind: "civic", poly: lPoly(102, -88, 36, 20, 12, 8) },
+      { name: "Fire Station", kind: "civic", poly: rectPoly(18, -58, 24, 16) },
+      { name: "General Store", kind: "shop", poly: rectPoly(102, -58, 22, 16) },
+      { name: "Corner Diner", kind: "shop", poly: rectPoly(128, -58, 14, 14) },
+      { name: "Rail Depot", kind: "civic", poly: rectPoly(-26, -78, 26, 14) },
+      { name: "Warehouse", kind: "shop", poly: rectPoly(102, 108, 34, 20) },
+      { name: "Harbor Pier Shed", kind: "shop", poly: rectPoly(142, 106, 20, 14) },
+      { name: "Safehouse", kind: "civic", poly: rectPoly(-104, -36, 20, 16) },
+
+      // Residential houses along Elm Ln & 1st St (Northside)
+      { kind: "house", poly: rectPoly(18, -122, 11, 9) },
+      { kind: "house", poly: rectPoly(33, -122, 12, 9) },
+      { kind: "house", poly: rectPoly(60, -122, 11, 10) },
+      { kind: "house", poly: rectPoly(75, -122, 11, 9) },
+      { kind: "house", poly: rectPoly(18, -109, 12, 8) },
+      { kind: "house", poly: rectPoly(34, -109, 11, 8) },
+      { kind: "house", poly: rectPoly(60, -109, 12, 8) },
+      { kind: "house", poly: rectPoly(76, -109, 10, 8) },
+
+      // Houses along 2nd St & Oak Ave
+      { kind: "house", poly: rectPoly(102, -30, 11, 9) },
+      { kind: "house", poly: rectPoly(117, -30, 12, 9) },
+      { kind: "house", poly: rectPoly(133, -30, 10, 9) },
+      { kind: "house", poly: rectPoly(102, -14, 12, 10) },
+      { kind: "house", poly: rectPoly(118, -14, 11, 9) },
+      { kind: "house", poly: rectPoly(133, -14, 10, 10) },
+
+      // Houses south of Riverfront Blvd (Birch Ct & 3rd St)
+      { kind: "house", poly: rectPoly(18, 26, 11, 9) },
+      { kind: "house", poly: rectPoly(33, 26, 12, 9) },
+      { kind: "house", poly: rectPoly(18, 40, 12, 9) },
+      { kind: "house", poly: rectPoly(34, 40, 10, 9) },
+      { kind: "house", poly: rectPoly(60, 26, 11, 10) },
+      { kind: "house", poly: rectPoly(75, 26, 11, 9) },
+      { kind: "house", poly: rectPoly(60, 41, 12, 9) },
+      { kind: "house", poly: rectPoly(76, 41, 10, 9) },
+      { kind: "house", poly: rectPoly(102, 26, 12, 9) },
+      { kind: "house", poly: rectPoly(118, 26, 11, 9) },
+      { kind: "house", poly: rectPoly(133, 26, 10, 9) },
+      { kind: "house", poly: rectPoly(102, 41, 11, 9) },
+      { kind: "house", poly: rectPoly(117, 41, 12, 9) },
+
+      // Houses along 3rd St & Harbor Pkwy
+      { kind: "house", poly: rectPoly(18, 64, 12, 10) },
+      { kind: "house", poly: rectPoly(34, 64, 11, 9) },
+      { kind: "house", poly: rectPoly(60, 64, 12, 9) },
+      { kind: "house", poly: rectPoly(76, 64, 10, 10) },
+      { kind: "house", poly: rectPoly(18, 79, 11, 9) },
+      { kind: "house", poly: rectPoly(33, 79, 12, 9) },
+      { kind: "house", poly: rectPoly(60, 79, 11, 9) },
+      { kind: "house", poly: rectPoly(75, 79, 11, 9) },
+
+      // Westside cottages across Ashford River (Mill Rd / Westside Ave)
+      { kind: "house", poly: rectPoly(-155, -70, 12, 9) },
+      { kind: "house", poly: rectPoly(-138, -70, 11, 9) },
+      { kind: "house", poly: rectPoly(-155, -36, 12, 10) },
+      { kind: "house", poly: rectPoly(-138, -36, 11, 9) },
+      { kind: "house", poly: rectPoly(-190, -34, 12, 9) },
+      { kind: "house", poly: rectPoly(-155, 28, 12, 10) },
+      { kind: "house", poly: rectPoly(-138, 28, 11, 9) },
+      { kind: "house", poly: rectPoly(-155, 46, 11, 9) },
+      { kind: "house", poly: rectPoly(-138, 46, 12, 9) }
+    ];
+
+    // Constant-size labels with LOD visibility (minTier..maxTier) and priority
+    const labels = [
+      // Tier 0: World / Region (Far)
+      { text: "ASHFORD", x: 52, y: -12, minTier: 0, maxTier: 1, priority: 100, style: "town" },
+      { text: "ASHFORD COUNTY", x: -12, y: -255, minTier: 0, maxTier: 0, priority: 95, style: "region" },
+      { text: "ASHFORD SOUND", x: 65, y: 245, minTier: 0, maxTier: 1, priority: 90, style: "water" },
+      { text: "MIRROR LAKE", x: -275, y: -162, minTier: 0, maxTier: 1, priority: 85, style: "water" },
+      { text: "PINEWOOD RIDGE", x: -345, y: -235, minTier: 0, maxTier: 1, priority: 80, style: "zone" },
+
+      // Tier 1: Area / Sector (Mid)
+      { text: "Ashford River", x: -68, y: -145, minTier: 1, maxTier: 2, priority: 75, style: "water" },
+      { text: "Oak Hill Woods", x: 305, y: -130, minTier: 1, maxTier: 1, priority: 70, style: "zone" },
+      { text: "Cedar Marsh", x: -325, y: 120, minTier: 1, maxTier: 1, priority: 68, style: "zone" },
+      { text: "Ashford Commons", x: 45, y: -11, minTier: 1, maxTier: 2, priority: 72, style: "park" },
+      { text: "Northside", x: 52, y: -118, minTier: 1, maxTier: 1, priority: 66, style: "district" },
+      { text: "Old Town", x: 74, y: 54, minTier: 1, maxTier: 1, priority: 65, style: "district" },
+      { text: "Westside", x: -148, y: -8, minTier: 1, maxTier: 1, priority: 64, style: "district" },
+      { text: "Harbor District", x: 155, y: 112, minTier: 1, maxTier: 1, priority: 62, style: "district" },
+      { text: "Route 9", x: 10, y: -185, minTier: 1, maxTier: 2, priority: 60, style: "road" },
+      { text: "Riverfront Blvd", x: 225, y: 10, minTier: 1, maxTier: 2, priority: 58, style: "road" },
+      { text: "Harbor Pkwy", x: 215, y: 68, minTier: 1, maxTier: 2, priority: 56, style: "road" },
+
+      // Tier 2: Local / Street & Building POIs (Close)
+      { text: "Ashford Bridge", x: -66, y: 18, minTier: 2, maxTier: 2, priority: 55, style: "poi" },
+      { text: "Town Hall", x: 31, y: -79, minTier: 2, maxTier: 2, priority: 54, style: "poi" },
+      { text: "Ashford Clinic", x: 120, y: -78, minTier: 2, maxTier: 2, priority: 53, style: "poi" },
+      { text: "Old Library", x: 72, y: -80, minTier: 2, maxTier: 2, priority: 50, style: "poi" },
+      { text: "Fire Station", x: 30, y: -50, minTier: 2, maxTier: 2, priority: 49, style: "poi" },
+      { text: "General Store", x: 113, y: -50, minTier: 2, maxTier: 2, priority: 48, style: "poi" },
+      { text: "Corner Diner", x: 135, y: -51, minTier: 2, maxTier: 2, priority: 47, style: "poi" },
+      { text: "Rail Depot", x: -13, y: -71, minTier: 2, maxTier: 2, priority: 46, style: "poi" },
+      { text: "Safehouse", x: -94, y: -28, minTier: 2, maxTier: 2, priority: 52, style: "poi" },
+      { text: "Warehouse", x: 119, y: 118, minTier: 2, maxTier: 2, priority: 45, style: "poi" },
+      { text: "Main St", x: 72, y: -96, minTier: 2, maxTier: 2, priority: 42, style: "road" },
+      { text: "Oak Ave", x: 92, y: 0, minTier: 2, maxTier: 2, priority: 41, style: "road" },
+      { text: "Elm Ln", x: 52, y: -82, minTier: 2, maxTier: 2, priority: 39, style: "road" },
+      { text: "Birch Ct", x: 52, y: 56, minTier: 2, maxTier: 2, priority: 38, style: "road" },
+      { text: "Mill Rd", x: -115, y: 45, minTier: 2, maxTier: 2, priority: 40, style: "road" }
+    ];
+
+    return {
+      waterBodies,
+      rivers,
+      borders,
+      zones,
+      roads,
+      buildings,
+      labels
+    };
+  })();
+
   return {
     tiles,
     items,
@@ -749,6 +1052,7 @@ const ZOMBIUM_DATA = (function () {
     monthNames,
     monthShortNames,
     monthDays2026,
-    sunTable2026
+    sunTable2026,
+    mapsciiWorld
   };
 })();

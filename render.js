@@ -66,6 +66,8 @@
   const btnZoomOut = document.getElementById("btn-zoom-out");
   const btnZoomIn = document.getElementById("btn-zoom-in");
   const btnCenter = document.getElementById("btn-center");
+  const elMapModeSelect = document.getElementById("map-mode-select");
+  const btnBrailleMode = document.getElementById("btn-braille-mode");
   const btnAudio = document.getElementById("btn-audio");
   const btnSave = document.getElementById("btn-save");
   const btnLoad = document.getElementById("btn-load");
@@ -86,6 +88,13 @@
   const modalActions = document.getElementById("modal-actions");
 
   // State & Camera
+  let mapMode = "playable"; // "playable" | "mapscii"
+  const activeVectorWorld =
+    typeof ZombiumMapSCII !== "undefined" && typeof window.MAP_DATA !== "undefined"
+      ? ZombiumMapSCII.fromGeoJSON(window.MAP_DATA, "SVELVIK") || ZOMBIUM_DATA.mapsciiWorld
+      : ZOMBIUM_DATA.mapsciiWorld;
+  const vectorWorldTitle =
+    typeof window.MAP_DATA !== "undefined" ? "Svelvik, Norway (MapSCII)" : "Ashford County (MapSCII)";
   let state = ZombiumGame.createInitialState(ZOMBIUM_DATA);
   const camera = {
     offsetX: 0,
@@ -382,6 +391,15 @@
   // Canvas Map Renderer (fast cached drawImage blits)
   function renderMap() {
     const _renderStart = performance.now();
+
+    if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+      ZombiumMapSCII.render(ctx, viewWidth, viewHeight, activeVectorWorld);
+      const info = ZombiumMapSCII.getCameraInfo();
+      elZoomLabel.textContent = Math.round(info.zoom * 100) + "%";
+      perfStats.renderMs = performance.now() - _renderStart;
+      return;
+    }
+
     ctx.fillStyle = "#0b0e11";
     ctx.fillRect(0, 0, viewWidth, viewHeight);
 
@@ -730,10 +748,17 @@
     if (elHotbar) {
       elHotbar.innerHTML = "";
       const HOTBAR_SLOTS = 6;
+      const hotbar = Array.isArray(state.player.hotbar)
+        ? state.player.hotbar
+        : [null, null, null, null, null, null];
       for (let s = 0; s < HOTBAR_SLOTS; s++) {
         const slotEl = document.createElement("button");
         slotEl.type = "button";
-        const itemId = state.player.inventory[s];
+        const invIdx = hotbar[s];
+        const itemId =
+          invIdx !== null && invIdx >= 0 && invIdx < state.player.inventory.length
+            ? state.player.inventory[invIdx]
+            : null;
         const def = itemId ? ZOMBIUM_DATA.items[itemId] : null;
         const isActive = state.player.equippedSlot === s;
         slotEl.className = "hotbar-slot" + (isActive ? " active" : "");
@@ -788,6 +813,19 @@
 
         const actions = document.createElement("span");
         actions.className = "inv-actions";
+
+        const hotbarArr = Array.isArray(state.player.hotbar) ? state.player.hotbar : [];
+        const onHotbar = hotbarArr.indexOf(idx) !== -1;
+        const equipBtn = document.createElement("button");
+        equipBtn.type = "button";
+        equipBtn.className = "btn btn-xs" + (onHotbar ? " btn-primary" : "");
+        equipBtn.textContent = onHotbar ? "Unequip" : "Equip";
+        equipBtn.addEventListener("click", function () {
+          unlockAudio();
+          ZombiumGame.toggleInventoryHotbar(state, ZOMBIUM_DATA, idx);
+          postAction();
+        });
+        actions.appendChild(equipBtn);
 
         const useBtn = document.createElement("button");
         useBtn.type = "button";
@@ -933,12 +971,23 @@
     lastMouse.inside = true;
 
     if (isPanning) {
+      if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+        const dx = e.clientX - panStart.x;
+        const dy = e.clientY - panStart.y;
+        panStart.x = e.clientX;
+        panStart.y = e.clientY;
+        ZombiumMapSCII.panByPixels(dx, dy);
+        renderMap();
+        return;
+      }
       camera.offsetX = Math.round(panStart.ox + (e.clientX - panStart.x));
       camera.offsetY = Math.round(panStart.oy + (e.clientY - panStart.y));
       renderMap();
       hoverTooltip.classList.remove("visible");
       return;
     }
+
+    if (mapMode === "mapscii") return;
 
     hoverTile = screenToTile(mx, my);
     if (
@@ -1044,6 +1093,17 @@
   canvas.addEventListener("mousedown", function (e) {
     unlockAudio();
     hideContextMenu();
+    if (mapMode === "mapscii") {
+      if (e.button === 2) {
+        rightClickStart = { x: e.clientX, y: e.clientY };
+      }
+      if (e.button === 0 || e.button === 1 || e.button === 2) {
+        isPanning = true;
+        panStart = { x: e.clientX, y: e.clientY, ox: 0, oy: 0 };
+        e.preventDefault();
+      }
+      return;
+    }
     if (e.button === 2) {
       rightClickStart = { x: e.clientX, y: e.clientY };
       isPanning = true;
@@ -1078,8 +1138,46 @@
       rightClickStart = null;
       if (movedDist < 6) {
         const rect = canvas.getBoundingClientRect();
-        const tile = screenToTile(e.clientX - rect.left, e.clientY - rect.top);
-        showContextMenu(e.clientX, e.clientY, tile);
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+          const b = ZombiumMapSCII.pickBuildingAtScreen(
+            mx,
+            my,
+            viewWidth,
+            viewHeight,
+            activeVectorWorld
+          );
+          if (b && elContextMenu) {
+            const title = b.name || ("Building (" + (b.kind || "yes") + ")");
+            const props = b.props || { building: b.kind || "yes" };
+            const keys = Object.keys(props);
+            let rowsHtml = "";
+            for (let i = 0; i < keys.length; i++) {
+              rowsHtml +=
+                "<div><strong>" +
+                escapeHtml(keys[i]) +
+                ":</strong> " +
+                escapeHtml(String(props[keys[i]])) +
+                "</div>";
+            }
+            elContextMenu.innerHTML =
+              '<div class="cm-title">' + escapeHtml(title) + "</div>" +
+              '<div class="cm-desc">' + rowsHtml + "</div>";
+            elContextMenu.classList.remove("hidden");
+
+            const cmRect = elContextMenu.getBoundingClientRect();
+            let x = e.clientX + 8;
+            let y = e.clientY + 8;
+            if (x + cmRect.width + 8 > window.innerWidth) x = e.clientX - cmRect.width - 8;
+            if (y + cmRect.height + 8 > window.innerHeight) y = e.clientY - cmRect.height - 8;
+            elContextMenu.style.left = Math.max(8, x) + "px";
+            elContextMenu.style.top = Math.max(8, y) + "px";
+          }
+        } else {
+          const tile = screenToTile(mx, my);
+          showContextMenu(e.clientX, e.clientY, tile);
+        }
       }
     }
     if (isPanning) {
@@ -1111,6 +1209,13 @@
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
+      if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+        const info = ZombiumMapSCII.getCameraInfo();
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        ZombiumMapSCII.setZoom(info.zoom * factor, mx, my, viewWidth, viewHeight);
+        renderMap();
+        return;
+      }
       const delta = e.deltaY < 0 ? 0.14 : -0.14;
       setZoom(camera.zoom + delta, mx, my);
       hoverTile = screenToTile(mx, my);
@@ -1267,12 +1372,28 @@
       ZombiumGame.toggleFlashlight(state, ZOMBIUM_DATA);
       postAction();
     } else if (e.key === "c" || e.key === "C") {
-      centerCameraOnPlayer();
+      if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+        ZombiumMapSCII.resetView();
+      } else {
+        centerCameraOnPlayer();
+      }
       renderMap();
     } else if (e.key === "+" || e.key === "=") {
-      setZoom(camera.zoom + 0.15);
+      if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+        const info = ZombiumMapSCII.getCameraInfo();
+        ZombiumMapSCII.setZoom(info.zoom * 1.22, viewWidth / 2, viewHeight / 2, viewWidth, viewHeight);
+        renderMap();
+      } else {
+        setZoom(camera.zoom + 0.15);
+      }
     } else if (e.key === "-") {
-      setZoom(camera.zoom - 0.15);
+      if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+        const info = ZombiumMapSCII.getCameraInfo();
+        ZombiumMapSCII.setZoom(info.zoom / 1.22, viewWidth / 2, viewHeight / 2, viewWidth, viewHeight);
+        renderMap();
+      } else {
+        setZoom(camera.zoom - 0.15);
+      }
     }
   });
 
@@ -1339,15 +1460,69 @@
     postAction();
   });
 
+  // Map mode selector (Playable Map vs MapSCII Vector Prototype)
+  function applyMapMode(nextMode) {
+    mapMode = nextMode === "mapscii" ? "mapscii" : "playable";
+    hideContextMenu();
+    pressedMoveKeys.clear();
+    pressedPanKeys.clear();
+    isPanning = false;
+    const isVec = mapMode === "mapscii";
+    if (elHotbar) elHotbar.classList.toggle("hidden", isVec);
+    if (btnBrailleMode) btnBrailleMode.classList.toggle("hidden", !isVec);
+    if (elSector) {
+      elSector.textContent = isVec ? vectorWorldTitle : state.sectorName;
+    }
+    if (isVec && typeof ZombiumMapSCII !== "undefined") {
+      ZombiumMapSCII.fitToWorld(activeVectorWorld, viewWidth, viewHeight);
+    }
+    if (!isVec) {
+      elZoomLabel.textContent = Math.round(camera.zoom * 100) + "%";
+    }
+    renderMap();
+  }
+
+  if (elMapModeSelect) {
+    elMapModeSelect.addEventListener("change", function () {
+      applyMapMode(elMapModeSelect.value);
+      elMapModeSelect.blur();
+    });
+  }
+
+  if (btnBrailleMode) {
+    btnBrailleMode.addEventListener("click", function () {
+      if (typeof ZombiumMapSCII === "undefined") return;
+      const on = ZombiumMapSCII.toggleBrailleMode();
+      btnBrailleMode.textContent = on ? "Braille: ON" : "ASCII Mode";
+      renderMap();
+    });
+  }
+
   // Top bar controls
   btnZoomOut.addEventListener("click", function () {
-    setZoom(camera.zoom - 0.15);
+    if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+      const info = ZombiumMapSCII.getCameraInfo();
+      ZombiumMapSCII.setZoom(info.zoom / 1.25, viewWidth / 2, viewHeight / 2, viewWidth, viewHeight);
+      renderMap();
+    } else {
+      setZoom(camera.zoom - 0.15);
+    }
   });
   btnZoomIn.addEventListener("click", function () {
-    setZoom(camera.zoom + 0.15);
+    if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+      const info = ZombiumMapSCII.getCameraInfo();
+      ZombiumMapSCII.setZoom(info.zoom * 1.25, viewWidth / 2, viewHeight / 2, viewWidth, viewHeight);
+      renderMap();
+    } else {
+      setZoom(camera.zoom + 0.15);
+    }
   });
   btnCenter.addEventListener("click", function () {
-    centerCameraOnPlayer();
+    if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
+      ZombiumMapSCII.fitToWorld(activeVectorWorld, viewWidth, viewHeight);
+    } else {
+      centerCameraOnPlayer();
+    }
     renderMap();
   });
   btnAudio.addEventListener("click", function () {
@@ -1552,6 +1727,40 @@
     const dtMs = Math.min(200, Math.max(0, nowTs - lastFrameTs));
     lastFrameTs = nowTs;
 
+    // Pause playable game while viewing the MapSCII vector prototype; allow smooth WASD/Arrow pan
+    const typingInConsole = document.activeElement === elCmdInput;
+    const modalOpen = modalBackdrop && !modalBackdrop.classList.contains("hidden");
+    if (mapMode === "mapscii") {
+      let vecPanned = false;
+      if (!typingInConsole && !modalOpen && typeof ZombiumMapSCII !== "undefined") {
+        const panSpeed = 420 * (dtMs / 1000);
+        const chord = computeChordVector();
+        let pxDelta = -chord.dx * panSpeed;
+        let pyDelta = -chord.dy * panSpeed;
+        if (pressedPanKeys.has("ArrowUp")) pyDelta += panSpeed;
+        if (pressedPanKeys.has("ArrowDown")) pyDelta -= panSpeed;
+        if (pressedPanKeys.has("ArrowLeft")) pxDelta += panSpeed;
+        if (pressedPanKeys.has("ArrowRight")) pxDelta -= panSpeed;
+        if (pxDelta !== 0 || pyDelta !== 0) {
+          ZombiumMapSCII.panByPixels(pxDelta, pyDelta);
+          vecPanned = true;
+        }
+      }
+      if (vecPanned) renderMap();
+      perfStats.lastFrameMs = dtMs;
+      perfStats.frames += 1;
+      if (nowTs - perfStats.lastSampleTs >= 500) {
+        perfStats.fps = Math.round(
+          (perfStats.frames * 1000) / Math.max(1, nowTs - perfStats.lastSampleTs)
+        );
+        perfStats.frames = 0;
+        perfStats.lastSampleTs = nowTs;
+        updatePerfHud();
+      }
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+
     // Fade creatures smoothly out once they leave the active viewcone
     let fadingChanged = false;
     const visById = {};
@@ -1571,8 +1780,6 @@
     });
 
     // Pause clock, free movement & AI while typing in the console
-    const typingInConsole = document.activeElement === elCmdInput;
-    const modalOpen = modalBackdrop && !modalBackdrop.classList.contains("hidden");
     let playerMoved = false;
     let clockTicked = false;
     let entitiesChanged = false;

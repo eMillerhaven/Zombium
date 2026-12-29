@@ -101,7 +101,8 @@ const ZombiumGame = (function () {
         flashlightOn: data.startingPlayer.flashlightOn,
         facingAngle: 0, // radians; 0 = east
         inventory: data.startingPlayer.inventory.slice(),
-        equippedSlot: 0, // 0-based inventory index or null (bare hands)
+        hotbar: [null, null, null, null, null, null], // 6 manual hotbar slots (inventory indices or null)
+        equippedSlot: null, // 0-based hotbar slot index or null (bare hands)
         kills: 0,
         infinite: {
           hp: false,
@@ -418,6 +419,9 @@ const ZombiumGame = (function () {
     }
     if (state.player.equippedSlot === undefined) {
       state.player.equippedSlot = null;
+    }
+    if (!Array.isArray(state.player.hotbar) || state.player.hotbar.length !== 6) {
+      state.player.hotbar = [null, null, null, null, null, null];
     }
     if (typeof state.player.facingAngle !== "number") {
       state.player.facingAngle = 0;
@@ -1385,7 +1389,11 @@ const ZombiumGame = (function () {
 
   function toggleEquipSlot(state, data, slotIndex) {
     ensureDebugDefaults(state);
-    if (slotIndex < 0 || slotIndex >= state.player.inventory.length) {
+    const invIdx =
+      slotIndex >= 0 && slotIndex < state.player.hotbar.length
+        ? state.player.hotbar[slotIndex]
+        : null;
+    if (invIdx === null || invIdx < 0 || invIdx >= state.player.inventory.length) {
       // Clicking or pressing an empty slot unequips
       if (state.player.equippedSlot !== null) {
         state.player.equippedSlot = null;
@@ -1398,16 +1406,44 @@ const ZombiumGame = (function () {
       addLog(state, "Unequipped item (bare hands).", "muted");
     } else {
       state.player.equippedSlot = slotIndex;
-      const itemId = state.player.inventory[slotIndex];
+      const itemId = state.player.inventory[invIdx];
       const def = data.items[itemId];
       addLog(
         state,
-        "Equipped [" + (slotIndex + 1) + "] " + (def ? def.name : itemId) + ".",
+        "Active [" + (slotIndex + 1) + "] " + (def ? def.name : itemId) + ".",
         "info"
       );
     }
     state.lastEvent = "click";
     return { ok: true, equippedSlot: state.player.equippedSlot };
+  }
+
+  function toggleInventoryHotbar(state, data, invIndex) {
+    ensureDebugDefaults(state);
+    if (invIndex < 0 || invIndex >= state.player.inventory.length) return { ok: false };
+    const existingSlot = state.player.hotbar.indexOf(invIndex);
+    const itemId = state.player.inventory[invIndex];
+    const def = data.items[itemId];
+    const name = def ? def.name : itemId;
+
+    if (existingSlot !== -1) {
+      state.player.hotbar[existingSlot] = null;
+      if (state.player.equippedSlot === existingSlot) {
+        state.player.equippedSlot = null;
+      }
+      addLog(state, "Removed " + name + " from hotbar slot " + (existingSlot + 1) + ".", "muted");
+      return { ok: true, slot: null };
+    }
+
+    const emptySlot = state.player.hotbar.indexOf(null);
+    if (emptySlot === -1) {
+      addLog(state, "All 6 hotbar slots are full. Unequip an item first.", "muted");
+      return { ok: false };
+    }
+
+    state.player.hotbar[emptySlot] = invIndex;
+    addLog(state, "Equipped " + name + " to hotbar slot " + (emptySlot + 1) + ".", "info");
+    return { ok: true, slot: emptySlot };
   }
 
   function attackWithEquipped(state, data, targetTile) {
@@ -1416,9 +1452,13 @@ const ZombiumGame = (function () {
     if (state.gameOver) return { ok: false, cooldownMs: 0, swipe: null };
 
     const slot = state.player.equippedSlot;
+    const invIdx =
+      slot !== null && slot >= 0 && slot < state.player.hotbar.length
+        ? state.player.hotbar[slot]
+        : null;
     const itemId =
-      slot !== null && slot >= 0 && slot < state.player.inventory.length
-        ? state.player.inventory[slot]
+      invIdx !== null && invIdx >= 0 && invIdx < state.player.inventory.length
+        ? state.player.inventory[invIdx]
         : null;
     const def = itemId ? data.items[itemId] : null;
     const isWeapon = Boolean(def && def.damage);
@@ -2061,6 +2101,7 @@ const ZombiumGame = (function () {
     searchArea,
     interactAtTile,
     toggleEquipSlot,
+    toggleInventoryHotbar,
     attackWithEquipped,
     runCommand,
     teleportPlayer,

@@ -18,6 +18,14 @@
 
       <div class="topbar-controls">
         <div class="control-group">
+          <select id="map-mode-select" class="mode-select" title="Switch map view">
+            <option value="playable">Playable Map</option>
+            <option value="mapscii">Vector Map (MapSCII)</option>
+          </select>
+          <button type="button" class="btn btn-sm hidden" id="btn-braille-mode" title="Toggle Braille 2x4 vs Classic ASCII">Braille: ON</button>
+        </div>
+
+        <div class="control-group">
           <button type="button" class="btn btn-sm" id="btn-zoom-out" title="Zoom out (-)">-</button>
           <span class="zoom-label" id="zoom-label">125%</span>
           <button type="button" class="btn btn-sm" id="btn-zoom-in" title="Zoom in (+)">+</button>
@@ -125,8 +133,10 @@
 
   <input type="file" id="file-import" accept=".json,application/json" hidden />
 
+  <script src="./Svelvik-0.2-export.js"></script>
   <script src="./data.js"></script>
   <script src="./game.js"></script>
+  <script src="./mapscii.js"></script>
   <script src="./render.js"></script>
 </body>
 </html>

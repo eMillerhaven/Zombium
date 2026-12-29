@@ -93,6 +93,26 @@ body {
   color: var(--text-muted);
 }
 
+.mode-select {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  background: var(--bg-deep);
+  border: 1px solid var(--accent-dim);
+  border-radius: 3px;
+  padding: 3px 7px;
+  cursor: pointer;
+  outline: none;
+}
+
+.mode-select:focus {
+  border-color: var(--accent);
+}
+
+.hidden {
+  display: none !important;
+}
+
 /* Buttons */
 .btn {
   font-family: var(--mono);
