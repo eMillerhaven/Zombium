@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zombium</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">ZOMBIUM</span>
+        <span class="brand-meta" id="hud-sector">Ashford Outskirts</span>
+        <span class="brand-sep">·</span>
+        <span class="brand-meta" id="hud-clock">08:15 (Day) · Jan 1, 2026 · Day 1</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <button type="button" class="btn btn-sm" id="btn-zoom-out" title="Zoom out (-)">-</button>
+          <span class="zoom-label" id="zoom-label">125%</span>
+          <button type="button" class="btn btn-sm" id="btn-zoom-in" title="Zoom in (+)">+</button>
+          <button type="button" class="btn btn-sm" id="btn-center" title="Center on player (C)">Center</button>
+        </div>
+
+        <div class="control-group">
+          <button type="button" class="btn btn-sm" id="btn-audio">SFX: Off</button>
+          <button type="button" class="btn btn-sm" id="btn-save">Save</button>
+          <button type="button" class="btn btn-sm" id="btn-load">Load</button>
+          <button type="button" class="btn btn-sm" id="btn-export">Export</button>
+          <button type="button" class="btn btn-sm" id="btn-import">Import</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-new">New</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="map-pane">
+        <div class="map-viewport" id="map-viewport">
+          <canvas id="map-canvas"></canvas>
+          <div id="perf-hud" class="perf-hud hidden" aria-hidden="true"></div>
+          <div class="hotbar" id="hotbar" aria-label="Equipped Item Slots"></div>
+          <div class="map-hint hidden" id="map-hint"></div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel">
+          <div class="panel-header">
+            <span>Vitals</span>
+            <span class="badge badge-on" id="badge-torch">Torch: ON</span>
+          </div>
+
+          <div class="stat-row">
+            <span class="stat-label">HP</span>
+            <div class="bar-track"><div class="bar-fill bar-hp" id="bar-hp"></div></div>
+            <span class="stat-val" id="val-hp">100/100</span>
+          </div>
+
+          <div class="stat-row">
+            <span class="stat-label">Stamina</span>
+            <div class="bar-track"><div class="bar-fill bar-stam" id="bar-stam"></div></div>
+            <span class="stat-val" id="val-stam">100/100</span>
+          </div>
+
+          <div class="stat-row">
+            <span class="stat-label">Hunger</span>
+            <div class="bar-track"><div class="bar-fill bar-hunger" id="bar-hunger"></div></div>
+            <span class="stat-val" id="val-hunger">85/100</span>
+          </div>
+
+          <div class="stat-row">
+            <span class="stat-label">Thirst</span>
+            <div class="bar-track"><div class="bar-fill bar-thirst" id="bar-thirst"></div></div>
+            <span class="stat-val" id="val-thirst">80/100</span>
+          </div>
+
+          <div class="stat-footer">
+            <span>Infected killed: <strong id="val-kills">0</strong></span>
+          </div>
+        </section>
+
+        <section class="panel panel-grow">
+          <div class="panel-header"><span>Inventory</span></div>
+          <div class="inventory-list" id="inventory-list"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header"><span>Field Notes</span></div>
+          <p class="objective-text" id="objective-text"></p>
+        </section>
+      </aside>
+    </main>
+
+    <section class="console-pane">
+      <div class="console-log" id="console-log" aria-live="polite"></div>
+      <form class="cmd-form" id="cmd-form" autocomplete="off">
+        <span class="cmd-prompt">&gt;</span>
+        <input
+          type="text"
+          id="cmd-input"
+          class="cmd-input"
+          placeholder="Console paused while typing (help, look, inv, stats, debug, clear)..."
+        />
+        <button type="submit" class="btn btn-sm btn-primary">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Floating cursor-following hover tooltip -->
+  <div id="hover-tooltip" class="hover-tooltip" aria-hidden="true"></div>
+
+  <!-- Right-click tile context menu -->
+  <div id="context-menu" class="context-menu hidden" role="menu"></div>
+
+  <!-- In-page HTML modal (replaces alert/confirm/prompt) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2 class="modal-title" id="modal-title"></h2>
+      <p class="modal-body" id="modal-body"></p>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <input type="file" id="file-import" accept=".json,application/json" hidden />
+
+  <script src="./data.js"></script>
+  <script src="./game.js"></script>
+  <script src="./render.js"></script>
+</body>
+</html>

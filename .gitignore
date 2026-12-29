@@ -1,0 +1,22 @@
+# OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node / Future Electron builds
+node_modules/
+dist/
+out/
+release/
+
+# Logs & temp files
+*.log
+*.tmp
+*.bak
