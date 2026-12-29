@@ -395,7 +395,7 @@
     if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
       ZombiumMapSCII.render(ctx, viewWidth, viewHeight, activeVectorWorld);
       const info = ZombiumMapSCII.getCameraInfo();
-      elZoomLabel.textContent = Math.round(info.zoom * 100) + "%";
+      elZoomLabel.textContent = info.zoom.toFixed(info.zoom < 1 ? 2 : 1) + "x";
       perfStats.renderMs = performance.now() - _renderStart;
       return;
     }
@@ -1090,11 +1090,42 @@
     postAction();
   }
 
+  let leftClickStart = null;
+
+  function showVectorFeaturePopup(clientX, clientY, feat) {
+    if (!feat || !elContextMenu) return;
+    const props = feat.props || {};
+    const keys = Object.keys(props);
+    let rowsHtml = "";
+    for (let i = 0; i < keys.length; i++) {
+      rowsHtml +=
+        "<div><strong>" +
+        escapeHtml(keys[i]) +
+        ":</strong> " +
+        escapeHtml(String(props[keys[i]])) +
+        "</div>";
+    }
+    elContextMenu.innerHTML =
+      '<div class="cm-title">' + escapeHtml(feat.title || "Feature") + "</div>" +
+      '<div class="cm-desc">' + (rowsHtml || "No additional tags.") + "</div>";
+    elContextMenu.classList.remove("hidden");
+
+    const cmRect = elContextMenu.getBoundingClientRect();
+    let x = clientX + 8;
+    let y = clientY + 8;
+    if (x + cmRect.width + 8 > window.innerWidth) x = clientX - cmRect.width - 8;
+    if (y + cmRect.height + 8 > window.innerHeight) y = clientY - cmRect.height - 8;
+    elContextMenu.style.left = Math.max(8, x) + "px";
+    elContextMenu.style.top = Math.max(8, y) + "px";
+  }
+
   canvas.addEventListener("mousedown", function (e) {
     unlockAudio();
     hideContextMenu();
     if (mapMode === "mapscii") {
-      if (e.button === 2) {
+      if (e.button === 0) {
+        leftClickStart = { x: e.clientX, y: e.clientY };
+      } else if (e.button === 2) {
         rightClickStart = { x: e.clientX, y: e.clientY };
       }
       if (e.button === 0 || e.button === 1 || e.button === 2) {
@@ -1130,6 +1161,24 @@
   });
 
   window.addEventListener("mouseup", function (e) {
+    if (e.button === 0 && leftClickStart && mapMode === "mapscii") {
+      const movedDist = Math.hypot(
+        e.clientX - leftClickStart.x,
+        e.clientY - leftClickStart.y
+      );
+      leftClickStart = null;
+      if (movedDist < 6 && typeof ZombiumMapSCII !== "undefined") {
+        const rect = canvas.getBoundingClientRect();
+        ZombiumMapSCII.teleportPlayerToScreen(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          viewWidth,
+          viewHeight,
+          activeVectorWorld
+        );
+        renderMap();
+      }
+    }
     if (e.button === 2 && rightClickStart) {
       const movedDist = Math.hypot(
         e.clientX - rightClickStart.x,
@@ -1141,38 +1190,15 @@
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
         if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
-          const b = ZombiumMapSCII.pickBuildingAtScreen(
+          const feat = ZombiumMapSCII.pickFeatureAtScreen(
             mx,
             my,
             viewWidth,
             viewHeight,
             activeVectorWorld
           );
-          if (b && elContextMenu) {
-            const title = b.name || ("Building (" + (b.kind || "yes") + ")");
-            const props = b.props || { building: b.kind || "yes" };
-            const keys = Object.keys(props);
-            let rowsHtml = "";
-            for (let i = 0; i < keys.length; i++) {
-              rowsHtml +=
-                "<div><strong>" +
-                escapeHtml(keys[i]) +
-                ":</strong> " +
-                escapeHtml(String(props[keys[i]])) +
-                "</div>";
-            }
-            elContextMenu.innerHTML =
-              '<div class="cm-title">' + escapeHtml(title) + "</div>" +
-              '<div class="cm-desc">' + rowsHtml + "</div>";
-            elContextMenu.classList.remove("hidden");
-
-            const cmRect = elContextMenu.getBoundingClientRect();
-            let x = e.clientX + 8;
-            let y = e.clientY + 8;
-            if (x + cmRect.width + 8 > window.innerWidth) x = e.clientX - cmRect.width - 8;
-            if (y + cmRect.height + 8 > window.innerHeight) y = e.clientY - cmRect.height - 8;
-            elContextMenu.style.left = Math.max(8, x) + "px";
-            elContextMenu.style.top = Math.max(8, y) + "px";
+          if (feat) {
+            showVectorFeaturePopup(e.clientX, e.clientY, feat);
           }
         } else {
           const tile = screenToTile(mx, my);
@@ -1183,6 +1209,21 @@
     if (isPanning) {
       isPanning = false;
       updateTooltip();
+    }
+  });
+
+  canvas.addEventListener("dblclick", function (e) {
+    if (mapMode !== "mapscii" || typeof ZombiumMapSCII === "undefined") return;
+    const rect = canvas.getBoundingClientRect();
+    const feat = ZombiumMapSCII.pickFeatureAtScreen(
+      e.clientX - rect.left,
+      e.clientY - rect.top,
+      viewWidth,
+      viewHeight,
+      activeVectorWorld
+    );
+    if (feat) {
+      showVectorFeaturePopup(e.clientX, e.clientY, feat);
     }
   });
 
@@ -1211,12 +1252,13 @@
       const my = e.clientY - rect.top;
       if (mapMode === "mapscii" && typeof ZombiumMapSCII !== "undefined") {
         const info = ZombiumMapSCII.getCameraInfo();
-        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        // 1/4 original scroll zoom speed (4.5% per notch instead of 18%)
+        const factor = e.deltaY < 0 ? 1.045 : 1 / 1.045;
         ZombiumMapSCII.setZoom(info.zoom * factor, mx, my, viewWidth, viewHeight);
         renderMap();
         return;
       }
-      const delta = e.deltaY < 0 ? 0.14 : -0.14;
+      const delta = e.deltaY < 0 ? 0.035 : -0.035;
       setZoom(camera.zoom + delta, mx, my);
       hoverTile = screenToTile(mx, my);
       updateTooltip();
@@ -1282,7 +1324,7 @@
   }
 
   window.addEventListener("keyup", function (e) {
-    if (e.code === "ShiftLeft") leftShiftDown = false;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Shift") leftShiftDown = false;
     pressedPanKeys.delete(e.key);
     pressedMoveKeys.delete(e.key);
     pressedMoveKeys.delete(e.key.toLowerCase());
@@ -1302,7 +1344,7 @@
   // Keyboard controls
   window.addEventListener("keydown", function (e) {
     unlockAudio();
-    if (e.code === "ShiftLeft") leftShiftDown = true;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Shift") leftShiftDown = true;
 
     if (e.key === "Escape") {
       hideContextMenu();
@@ -1715,10 +1757,11 @@
     ro.observe(mapViewport);
   }
 
-  // Initial boot
+  // Initial boot — open directly to Vector Map (MapSCII)
   resizeCanvas();
   centerCameraOnPlayer();
-  renderMap();
+  if (elMapModeSelect) elMapModeSelect.value = "mapscii";
+  applyMapMode("mapscii");
   renderUI();
 
   // Real-time game loop (1-minute clock steps + independent zombie pacing + creature fade)
@@ -1727,26 +1770,32 @@
     const dtMs = Math.min(200, Math.max(0, nowTs - lastFrameTs));
     lastFrameTs = nowTs;
 
-    // Pause playable game while viewing the MapSCII vector prototype; allow smooth WASD/Arrow pan
+    // Pause playable game while viewing the MapSCII vector prototype;
+    // WASD moves player (colliding with building walls & snapping camera), Arrows pan camera
     const typingInConsole = document.activeElement === elCmdInput;
     const modalOpen = modalBackdrop && !modalBackdrop.classList.contains("hidden");
     if (mapMode === "mapscii") {
-      let vecPanned = false;
+      let vecChanged = false;
       if (!typingInConsole && !modalOpen && typeof ZombiumMapSCII !== "undefined") {
-        const panSpeed = 420 * (dtMs / 1000);
         const chord = computeChordVector();
-        let pxDelta = -chord.dx * panSpeed;
-        let pyDelta = -chord.dy * panSpeed;
-        if (pressedPanKeys.has("ArrowUp")) pyDelta += panSpeed;
-        if (pressedPanKeys.has("ArrowDown")) pyDelta -= panSpeed;
-        if (pressedPanKeys.has("ArrowLeft")) pxDelta += panSpeed;
-        if (pressedPanKeys.has("ArrowRight")) pxDelta -= panSpeed;
-        if (pxDelta !== 0 || pyDelta !== 0) {
-          ZombiumMapSCII.panByPixels(pxDelta, pyDelta);
-          vecPanned = true;
+        if (chord.dx !== 0 || chord.dy !== 0) {
+          ZombiumMapSCII.movePlayer(chord.dx, chord.dy, dtMs, activeVectorWorld, leftShiftDown);
+          vecChanged = true;
+        } else {
+          const panSpeed = 420 * (dtMs / 1000);
+          let pxDelta = 0;
+          let pyDelta = 0;
+          if (pressedPanKeys.has("ArrowUp")) pyDelta += panSpeed;
+          if (pressedPanKeys.has("ArrowDown")) pyDelta -= panSpeed;
+          if (pressedPanKeys.has("ArrowLeft")) pxDelta += panSpeed;
+          if (pressedPanKeys.has("ArrowRight")) pxDelta -= panSpeed;
+          if (pxDelta !== 0 || pyDelta !== 0) {
+            ZombiumMapSCII.panByPixels(pxDelta, pyDelta);
+            vecChanged = true;
+          }
         }
       }
-      if (vecPanned) renderMap();
+      if (vecChanged) renderMap();
       perfStats.lastFrameMs = dtMs;
       perfStats.frames += 1;
       if (nowTs - perfStats.lastSampleTs >= 500) {
